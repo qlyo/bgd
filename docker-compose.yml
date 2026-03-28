@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  postgres_db:
+    image: postgres:15
+    container_name: bgd_postgres
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin123
+      POSTGRES_DB: steam_review_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./data:/data_csvs
+      - ./init_scripts:/docker-entrypoint-initdb.d/
+      - pg_data:/var/lib/postgresql/data
+volumes:
+  pg_data:
