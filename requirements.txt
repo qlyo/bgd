@@ -1,2 +1,4 @@
-sqlalchemy
-psycopg2-binary
+sqlalchemy==2.0.*
+psycopg2-binary==2.9.*
+python-dotenv==1.0.*
+kaggle==1.6.*

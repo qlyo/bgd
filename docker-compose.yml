@@ -1,9 +1,8 @@
-version: '3.8'
-
 services:
   postgres_db:
     image: postgres:15
     container_name: bgd_postgres
+    restart: unless-stopped
     environment:
       POSTGRES_USER: admin
       POSTGRES_PASSWORD: admin123
@@ -11,8 +10,13 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - ./data:/data_csvs
-      - ./init_scripts:/docker-entrypoint-initdb.d/
+      - ./data:/data
       - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d steam_review_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
   pg_data:
