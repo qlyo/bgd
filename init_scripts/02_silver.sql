@@ -76,93 +76,133 @@ INSERT INTO silver_steam_reviews (
 WITH parsed AS (
     SELECT
         recommendationid,
+
         CASE
-            WHEN NULLIF(BTRIM(appid), '') ~ '^[0-9]+$' THEN CAST(BTRIM(appid) AS INT)
+            WHEN NULLIF(BTRIM(appid), '') ~ '^[0-9]+$'
+                 AND CAST(BTRIM(appid) AS NUMERIC) <= 2147483647
+            THEN CAST(BTRIM(appid) AS INT)
             ELSE NULL
         END AS app_id,
+
         NULLIF(BTRIM(game), '') AS app_name,
+
         CASE
-            WHEN NULLIF(BTRIM(author_steamid), '') ~ '^[0-9]+$' THEN CAST(BTRIM(author_steamid) AS BIGINT)
+            WHEN NULLIF(BTRIM(author_steamid), '') ~ '^[0-9]+$'
+            THEN CAST(BTRIM(author_steamid) AS BIGINT)
             ELSE NULL
         END AS author_steamid,
+
         CASE
-            WHEN NULLIF(BTRIM(author_num_games_owned), '') ~ '^[0-9]+$' THEN CAST(BTRIM(author_num_games_owned) AS INT)
+            WHEN NULLIF(BTRIM(author_num_games_owned), '') ~ '^[0-9]+$'
+                 AND CAST(BTRIM(author_num_games_owned) AS NUMERIC) <= 2147483647
+            THEN CAST(BTRIM(author_num_games_owned) AS INT)
             ELSE NULL
         END AS author_num_games_owned,
+
         CASE
-            WHEN NULLIF(BTRIM(author_num_reviews), '') ~ '^[0-9]+$' THEN CAST(BTRIM(author_num_reviews) AS INT)
+            WHEN NULLIF(BTRIM(author_num_reviews), '') ~ '^[0-9]+$'
+                 AND CAST(BTRIM(author_num_reviews) AS NUMERIC) <= 2147483647
+            THEN CAST(BTRIM(author_num_reviews) AS INT)
             ELSE NULL
         END AS author_num_reviews,
+
         CASE
             WHEN NULLIF(BTRIM(author_playtime_forever), '') ~ '^-?[0-9]+(\.[0-9]+)?$'
-                THEN ROUND((CAST(BTRIM(author_playtime_forever) AS NUMERIC) / 60.0), 2)
+            THEN ROUND((CAST(BTRIM(author_playtime_forever) AS NUMERIC) / 60.0), 2)
             ELSE NULL
         END AS playtime_forever_hours,
+
         CASE
             WHEN NULLIF(BTRIM(author_playtime_last_two_weeks), '') ~ '^-?[0-9]+(\.[0-9]+)?$'
-                THEN ROUND((CAST(BTRIM(author_playtime_last_two_weeks) AS NUMERIC) / 60.0), 2)
+            THEN ROUND((CAST(BTRIM(author_playtime_last_two_weeks) AS NUMERIC) / 60.0), 2)
             ELSE NULL
         END AS playtime_last_two_weeks_hours,
+
         CASE
             WHEN NULLIF(BTRIM(author_playtime_at_review), '') ~ '^-?[0-9]+(\.[0-9]+)?$'
-                THEN ROUND((CAST(BTRIM(author_playtime_at_review) AS NUMERIC) / 60.0), 2)
+            THEN ROUND((CAST(BTRIM(author_playtime_at_review) AS NUMERIC) / 60.0), 2)
             ELSE NULL
         END AS playtime_at_review_hours,
+
         CASE
             WHEN NULLIF(BTRIM(author_last_played), '') ~ '^[0-9]+$'
-                THEN TO_TIMESTAMP(CAST(BTRIM(author_last_played) AS BIGINT))
+            THEN TO_TIMESTAMP(CAST(BTRIM(author_last_played) AS BIGINT))
             ELSE NULL
         END AS last_played_at,
+
         LOWER(NULLIF(BTRIM(language), '')) AS review_language,
         review AS review_text,
         LENGTH(BTRIM(COALESCE(review, ''))) AS review_length,
+
         CASE
             WHEN NULLIF(BTRIM(timestamp_created), '') ~ '^[0-9]+$'
-                THEN TO_TIMESTAMP(CAST(BTRIM(timestamp_created) AS BIGINT))
+            THEN TO_TIMESTAMP(CAST(BTRIM(timestamp_created) AS BIGINT))
             ELSE NULL
         END AS created_at,
+
         CASE
             WHEN NULLIF(BTRIM(timestamp_updated), '') ~ '^[0-9]+$'
-                THEN TO_TIMESTAMP(CAST(BTRIM(timestamp_updated) AS BIGINT))
+            THEN TO_TIMESTAMP(CAST(BTRIM(timestamp_updated) AS BIGINT))
             ELSE NULL
         END AS updated_at,
+
         CASE
-            WHEN LOWER(BTRIM(voted_up)) IN ('true', 'false') THEN CAST(LOWER(BTRIM(voted_up)) AS BOOLEAN)
+            WHEN LOWER(BTRIM(voted_up)) IN ('true', 'false')
+            THEN CAST(LOWER(BTRIM(voted_up)) AS BOOLEAN)
             ELSE NULL
         END AS is_recommended,
+
         CASE
-            WHEN NULLIF(BTRIM(votes_up), '') ~ '^[0-9]+$' THEN CAST(BTRIM(votes_up) AS INT)
+            WHEN NULLIF(BTRIM(votes_up), '') ~ '^[0-9]+$'
+                 AND CAST(BTRIM(votes_up) AS NUMERIC) <= 2147483647
+            THEN CAST(BTRIM(votes_up) AS INT)
             ELSE 0
         END AS helpful_votes,
+
         CASE
-            WHEN NULLIF(BTRIM(votes_funny), '') ~ '^[0-9]+$' THEN CAST(BTRIM(votes_funny) AS INT)
+            WHEN NULLIF(BTRIM(votes_funny), '') ~ '^[0-9]+$'
+                 AND CAST(BTRIM(votes_funny) AS NUMERIC) <= 2147483647
+            THEN CAST(BTRIM(votes_funny) AS INT)
             ELSE 0
         END AS funny_votes,
+
         CASE
             WHEN NULLIF(BTRIM(weighted_vote_score), '') ~ '^-?[0-9]+(\.[0-9]+)?$'
-                THEN CAST(BTRIM(weighted_vote_score) AS NUMERIC(10,6))
+            THEN CAST(BTRIM(weighted_vote_score) AS NUMERIC(10,6))
             ELSE NULL
         END AS weighted_vote_score,
+
         CASE
-            WHEN NULLIF(BTRIM(comment_count), '') ~ '^[0-9]+$' THEN CAST(BTRIM(comment_count) AS INT)
+            WHEN NULLIF(BTRIM(comment_count), '') ~ '^[0-9]+$'
+                 AND CAST(BTRIM(comment_count) AS NUMERIC) <= 2147483647
+            THEN CAST(BTRIM(comment_count) AS INT)
             ELSE 0
         END AS comment_count,
+
         CASE
-            WHEN LOWER(BTRIM(steam_purchase)) IN ('true', 'false') THEN CAST(LOWER(BTRIM(steam_purchase)) AS BOOLEAN)
+            WHEN LOWER(BTRIM(steam_purchase)) IN ('true', 'false')
+            THEN CAST(LOWER(BTRIM(steam_purchase)) AS BOOLEAN)
             ELSE NULL
         END AS steam_purchase,
+
         CASE
-            WHEN LOWER(BTRIM(received_for_free)) IN ('true', 'false') THEN CAST(LOWER(BTRIM(received_for_free)) AS BOOLEAN)
+            WHEN LOWER(BTRIM(received_for_free)) IN ('true', 'false')
+            THEN CAST(LOWER(BTRIM(received_for_free)) AS BOOLEAN)
             ELSE NULL
         END AS received_for_free,
+
         CASE
-            WHEN LOWER(BTRIM(written_during_early_access)) IN ('true', 'false') THEN CAST(LOWER(BTRIM(written_during_early_access)) AS BOOLEAN)
+            WHEN LOWER(BTRIM(written_during_early_access)) IN ('true', 'false')
+            THEN CAST(LOWER(BTRIM(written_during_early_access)) AS BOOLEAN)
             ELSE NULL
         END AS early_access,
+
         CASE
-            WHEN LOWER(BTRIM(hidden_in_steam_china)) IN ('true', 'false') THEN CAST(LOWER(BTRIM(hidden_in_steam_china)) AS BOOLEAN)
+            WHEN LOWER(BTRIM(hidden_in_steam_china)) IN ('true', 'false')
+            THEN CAST(LOWER(BTRIM(hidden_in_steam_china)) AS BOOLEAN)
             ELSE NULL
         END AS hidden_in_steam_china,
+
         NULLIF(BTRIM(steam_china_location), '') AS steam_china_location,
         load_type,
         source_file,
@@ -214,8 +254,10 @@ featured AS (
             ELSE 'sampled_and_left'
         END AS engagement_bucket,
         CASE
-            WHEN COALESCE(author_num_games_owned, 0) < 20 AND COALESCE(author_num_reviews, 0) < 5 THEN 'newcomer'
-            WHEN COALESCE(author_num_games_owned, 0) >= 100 OR COALESCE(author_num_reviews, 0) >= 20 THEN 'experienced'
+            WHEN COALESCE(author_num_games_owned, 0) < 20
+                 AND COALESCE(author_num_reviews, 0) < 5 THEN 'newcomer'
+            WHEN COALESCE(author_num_games_owned, 0) >= 100
+                 OR COALESCE(author_num_reviews, 0) >= 20 THEN 'experienced'
             ELSE 'regular'
         END AS author_profile_bucket,
         load_type,
