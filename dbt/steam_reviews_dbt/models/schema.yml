@@ -1,0 +1,33 @@
+version: 2
+
+sources:
+  - name: bronze
+    schema: public
+    tables:
+      - name: raw_steam_reviews
+
+models:
+  - name: silver_steam_reviews
+    columns:
+      - name: recommendationid
+        tests:
+          - not_null
+          - unique
+      - name: review
+        tests:
+          - not_null
+      - name: voted_up
+        tests:
+          - not_null
+
+  - name: gold_early_access_sentiment
+    columns:
+      - name: game
+        tests:
+          - not_null
+
+  - name: gold_early_access_engagement
+    columns:
+      - name: game
+        tests:
+          - not_null
