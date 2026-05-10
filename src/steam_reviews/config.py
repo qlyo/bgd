@@ -17,6 +17,12 @@ class Settings:
     raw_reviews_glob: str = os.getenv("RAW_REVIEWS_GLOB", "data/split/**/*.json")
     load_type: str = os.getenv("LOAD_TYPE", "incremental")
 
+    kafka_bootstrap_servers: str = os.getenv(
+        "KAFKA_BOOTSTRAP_SERVERS",
+        "localhost:9092",
+    )
+    kafka_topic: str = os.getenv("KAFKA_TOPIC", "steam_reviews_raw")
+
     spark_app_name: str = os.getenv("SPARK_APP_NAME", "steam-reviews-bronze-job")
     spark_jdbc_package: str = os.getenv(
         "SPARK_JDBC_PACKAGE",
