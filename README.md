@@ -1,294 +1,277 @@
-# Steam Reviews ELT Pipeline
+# Steam Reviews Big Data ETL Pipeline
 
-## How to Run
+This is a university Big Data / ETL project for processing Steam review data from the Kaggle `kieranpoc/steam-reviews` dataset.
 
-1. Set up the `.env` file.
-2. Install dependencies from `requirements.txt`.
-3. Start Docker Compose.
-4. Run `python scripts/run_init.py`.
+The current main pipeline uses Docker Compose, PostgreSQL, Kafka, Spark, dbt and Airflow. It follows a simple medallion-style flow:
 
-## 1. Project Overview
+- Bronze: raw ingested review records in PostgreSQL
+- Silver: cleaned and typed review-level records
+- Gold: aggregated analytical models
 
-This project analyzes whether games reviewed during Early Access attract players who stay engaged with the game over time, or whether they are more likely to leave quickly after initial contact.
+The project is intended for local development and demonstration. It is not production infrastructure.
 
-The analysis compares reviews written during Early Access with reviews written after the official release. Besides review sentiment, the project uses selected `author_*` columns to approximate player engagement and post-review activity.
+## Current Main Pipeline
 
-The pipeline follows a lightweight ELT architecture built with Python, PostgreSQL, Docker, and SQL.
+The main orchestration path is Airflow + Kafka + Spark + dbt:
 
-## 2. Analytical Goal
+```text
+CSV file in data/inbox/
+-> Airflow DAG steam_reviews_kafka_pipeline
+-> Python Kafka producer
+-> Kafka topic steam_reviews_raw
+-> Spark job reads Kafka messages
+-> Spark writes/upserts Bronze raw_steam_reviews
+-> dbt builds Silver/Gold
+```
 
-The main goal of the project is to understand how the Early Access phase affects:
+The Airflow DAG is scheduled every 5 minutes:
 
-- player sentiment toward a game,
-- player engagement at the moment of writing a review,
-- player activity after writing a review.
+```python
+schedule="*/5 * * * *"
+catchup=False
+```
 
-The project is not limited to loading raw data into a database. It also transforms review-level data into meaningful analytical features and game-level metrics.
+The DAG tasks are:
 
-## 3. Research Questions
+1. wait for a CSV file in `data/inbox/`
+2. select the latest CSV file
+3. publish CSV rows to Kafka
+4. run the Spark Bronze-from-Kafka job
+5. run dbt
 
-1. Are Early Access reviews more positive or more negative than post-release reviews?
-2. Do players reviewing games during Early Access show stronger post-review engagement than players reviewing after release?
-3. Do Early Access games have lower bounce rates and higher retained-player shares than post-release reviews?
+## Dataset
 
-## 4. Dataset
+Source dataset:
 
-Source: Kaggle Steam Reviews dataset
+```text
+https://www.kaggle.com/datasets/kieranpoc/steam-reviews/data
+```
 
-Dataset link:  
-`https://www.kaggle.com/datasets/kieranpoc/steam-reviews/data`
+The Kafka producer expects CSV files compatible with the Steam Reviews dataset columns, including:
 
-Main input file:
-- `all_reviews.csv`
+- `recommendationid`
+- `appid`
+- `game`
+- `author_steamid`
+- `review`
+- `timestamp_created`
+- `voted_up`
+- `votes_up`
+- `votes_funny`
+- `written_during_early_access`
 
-The dataset contains review-level records with fields such as:
+The CSV files used by the Airflow pipeline should be placed in:
 
-- game identifiers,
-- review text,
-- timestamps,
-- recommendation outcome,
-- author activity and playtime metrics.
+```text
+data/inbox/
+```
 
-## 5. Tech Stack
+## Tech Stack
 
-- Python
+- Docker Compose
 - PostgreSQL
-- Docker
-- SQLAlchemy
-- Kaggle API
+- Kafka
+- Spark / PySpark
+- dbt
+- Airflow
+- Python
+- Dagster, kept as an alternative/legacy orchestration path
 
-## 6. Architecture
+## Docker Services
 
-The project follows a medallion-style ELT architecture with three main layers:
+The local Docker Compose setup contains:
 
-- Bronze - raw ingested data with ingestion metadata
-- Silver - cleaned and typed review-level data with engineered features
-- Gold - two aggregated analytical tables for final business analysis
+- `postgres_db`: project PostgreSQL database
+- `kafka`: single-node local Kafka broker
+- `airflow_postgres`: Airflow metadata database
+- `airflow_webserver`: Airflow UI and runtime image
+- `airflow_scheduler`: Airflow scheduler
 
-The Gold layer contains two final outputs:
+Kafka is single-node and local-only. Spark runs locally inside the Airflow container; there is no separate Spark cluster.
 
-- `gold_early_access_sentiment` - focused on review sentiment and game reception
-- `gold_early_access_engagement` - focused on player behavior and retention-like activity
+## Environment
 
-### High-Level Data Flow
+Project settings are loaded from `.env` through `src/steam_reviews/config.py`.
 
-```mermaid
-flowchart LR
-    A[Kaggle API] --> B[data/all_reviews.csv]
-    B --> C[split_data.py]
-    C --> D[data/history_load.csv]
-    C --> E[data/incremental_load.csv]
-    D --> F[stg_steam_reviews]
-    E --> F
-    F --> G[raw_steam_reviews]
-    G --> H[silver_steam_reviews]
-    H --> I[gold_early_access_sentiment]
-    H --> J[gold_early_access_engagement]
+Important variables:
+
+- `DB_HOST`
+- `DB_PORT`
+- `DB_NAME`
+- `DB_USER`
+- `DB_PASSWORD`
+- `KAFKA_BOOTSTRAP_SERVERS`
+- `KAFKA_TOPIC`
+
+From the host, Kafka defaults to:
+
+```text
+localhost:9092
 ```
 
-### ERD
+Inside Docker, Airflow uses:
 
-```mermaid
-erDiagram
-    STG_STEAM_REVIEWS {
-        text recommendationid
-        text appid
-        text game
-        text author_steamid
-        text review
-        text timestamp_created
-    }
-
-    RAW_STEAM_REVIEWS {
-        text recommendationid PK
-        text appid
-        text game
-        text author_steamid
-        text review
-        text load_type
-        text source_file
-        timestamp ingested_at
-    }
-
-    SILVER_STEAM_REVIEWS {
-        text recommendationid PK
-        int app_id
-        text app_name
-        bigint author_steamid
-        int author_num_games_owned
-        int author_num_reviews
-        numeric playtime_forever_hours
-        numeric playtime_at_review_hours
-        numeric post_review_playtime_hours
-        boolean early_access
-        boolean is_recommended
-        text engagement_bucket
-        text author_profile_bucket
-    }
-
-    GOLD_EARLY_ACCESS_SENTIMENT {
-        int app_id PK
-        text app_name
-        int total_reviews
-        numeric ea_positive_rate
-        numeric release_positive_rate
-        numeric sentiment_gap
-    }
-
-    GOLD_EARLY_ACCESS_ENGAGEMENT {
-        int app_id PK
-        text app_name
-        int total_reviews
-        numeric ea_bounce_rate
-        numeric release_bounce_rate
-        numeric ea_retained_rate
-        numeric release_retained_rate
-    }
-
-    STG_STEAM_REVIEWS ||--o{ RAW_STEAM_REVIEWS : loads_into
-    RAW_STEAM_REVIEWS ||--o{ SILVER_STEAM_REVIEWS : transforms_into
-    SILVER_STEAM_REVIEWS }o--|| GOLD_EARLY_ACCESS_SENTIMENT : aggregates_into
-    SILVER_STEAM_REVIEWS }o--|| GOLD_EARLY_ACCESS_ENGAGEMENT : aggregates_into
+```text
+KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+DB_HOST=postgres_db
+KAFKA_TOPIC=steam_reviews_raw
 ```
 
-## 7. Layer Description
+## Running The Main Pipeline
 
-### Bronze Layer
+Build the Airflow image:
 
-The bronze layer stores raw records from the source dataset with minimal changes.
+```bash
+docker compose build airflow_webserver airflow_scheduler
+```
 
-It preserves the original schema and adds ingestion metadata:
+Start the services:
 
-- `load_type`
-- `source_file`
-- `ingested_at`
+```bash
+docker compose up -d postgres_db kafka airflow_postgres airflow_webserver airflow_scheduler
+```
 
-Bronze loading is idempotent:
+Check containers:
 
-- records are deduplicated by `recommendationid`,
-- repeated runs do not create duplicate raw rows.
+```bash
+docker compose ps
+```
 
-### Silver Layer
+Check Kafka:
 
-The silver layer performs:
+```bash
+docker compose exec kafka kafka-topics.sh --bootstrap-server localhost:9092 --list
+```
 
-- type casting,
-- null normalization,
-- timestamp conversion,
-- review quality filtering,
-- feature engineering based on `author_*` columns.
+Create the Kafka topic if needed:
 
-Main engineered features include:
+```bash
+docker compose exec kafka kafka-topics.sh --bootstrap-server localhost:9092 --create --topic steam_reviews_raw --partitions 1 --replication-factor 1
+```
 
-- `playtime_forever_hours`
-- `playtime_at_review_hours`
-- `playtime_last_two_weeks_hours`
-- `post_review_playtime_hours`
-- `is_active_recently`
-- `engagement_bucket`
-- `author_profile_bucket`
-- `is_meaningful_review`
+Check Airflow:
 
-### Gold Layer
+```bash
+curl http://localhost:8080/health
+```
 
-The gold layer aggregates cleaned review data into game-level metrics comparing:
+Open the Airflow UI:
 
-- Early Access reviews,
-- post-release reviews.
+```text
+http://localhost:8080
+```
 
-Main outputs include:
+Default local Airflow credentials:
 
-- positive review rates,
-- bounce rates,
-- retained-player shares,
-- highly engaged player shares,
-- average playtime at review,
-- average post-review playtime,
-- experienced vs newcomer author shares.
+```text
+airflow / airflow
+```
 
-## 8. Feature Engineering Logic
+Unpause and trigger the DAG:
 
-To better reflect player behavior, the project uses selected `author_*` columns to create engagement and retention-like proxies.
+```bash
+docker compose exec airflow_webserver airflow dags unpause steam_reviews_kafka_pipeline
+docker compose exec airflow_webserver airflow dags trigger steam_reviews_kafka_pipeline
+```
 
-### Core Features
+Check DAG runs:
 
-- `playtime_forever_hours` - total lifetime playtime
-- `playtime_at_review_hours` - playtime at the moment the review was written
-- `playtime_last_two_weeks_hours` - recent activity
-- `post_review_playtime_hours` - estimated playtime added after the review
+```bash
+docker compose exec airflow_webserver airflow dags list-runs -d steam_reviews_kafka_pipeline
+```
 
-### Engagement Buckets
+Check task states for a run:
 
-Players are grouped into simple behavioral categories:
+```bash
+docker compose exec airflow_webserver airflow tasks states-for-dag-run steam_reviews_kafka_pipeline <run_id>
+```
 
-- `bounce` - very low total playtime
-- `sampled_and_left` - tried the game but showed limited follow-up activity
-- `retained` - continued playing after the review
-- `highly_engaged` - strong continued engagement after the review
+## Manual Component Commands
 
-### Author Profile Buckets
+Run the CSV Kafka producer from the host:
 
-Authors are also segmented by their overall Steam activity:
+```bash
+python -m src.steam_reviews.kafka.producer --input-file data/inbox/example_steam_reviews.csv
+```
 
-- `newcomer`
-- `regular`
-- `experienced`
+Run the Spark Bronze-from-Kafka job inside Airflow:
 
-These categories are heuristic analytical proxies, not official retention labels.
+```bash
+docker compose exec airflow_webserver bash -lc 'cd /opt/airflow && python -m src.steam_reviews.spark_jobs.run_bronze_from_kafka'
+```
 
-## 9. Data Quality Risks
+Compile dbt:
 
-### 1. Duplicate Ingestion Risk
+```bash
+docker compose exec airflow_webserver bash -lc 'cd /opt/airflow/dbt/steam_reviews_dbt && dbt compile --profiles-dir /opt/airflow/dbt'
+```
 
-If the pipeline is rerun without deduplication, the same reviews may be inserted multiple times.
+Run only the Silver dbt model:
 
-Mitigation:
-- the bronze table uses `recommendationid` as the unique business key,
-- repeated runs do not duplicate raw reviews.
+```bash
+docker compose exec airflow_webserver bash -lc 'cd /opt/airflow/dbt/steam_reviews_dbt && dbt run --profiles-dir /opt/airflow/dbt --select silver_steam_reviews'
+```
 
-### 2. Type and Schema Drift Risk
+## dbt Incremental Silver Model
 
-Columns imported as text may contain empty strings, malformed timestamps, or invalid numeric values.
+The Silver model is incremental to avoid rebuilding the full Bronze table after small CSV ingestions.
 
-Mitigation:
-- the silver layer applies controlled casting and validation rules before analytical use.
+Current Silver dbt settings:
 
-### 3. Noisy Review Content Risk
+```python
+unique_key='recommendationid'
+incremental_strategy='append'
+on_schema_change='ignore'
+```
 
-Some reviews are extremely short, low-information, or not useful for analysis.
+The incremental SQL also uses a `NOT EXISTS` filter against the existing `silver_steam_reviews` table, so only new `recommendationid` values are selected for append.
 
-Mitigation:
-- the silver layer creates the `is_meaningful_review` flag,
-- the gold layer uses meaningful reviews only.
+This is simple and useful for small incremental loads. It also means existing Silver rows are not updated by dbt. If an existing `recommendationid` changes in Bronze, this append-only model will not update the Silver row.
 
-## 10. Project Structure
+## Dagster Path
 
+The repository still contains a Dagster orchestration path in:
+
+```text
+src/steam_reviews/dagster_pipeline/
+```
+
+This path runs the older file-based Spark Bronze job and then dbt. It is kept as an alternative/legacy orchestration option, while the current main focus is the Airflow + Kafka pipeline.
+
+## Project Structure
+
+```text
 bgd/
-├── data/
-│   ├── all_reviews/
-│   ├── history_load.csv
-│   └── incremental_load.csv
+├── airflow/dags/
+│   └── steam_reviews_kafka_pipeline.py
+├── dbt/
+│   ├── profiles.yml
+│   └── steam_reviews_dbt/
+│       └── models/
+├── docker/
+│   └── airflow/Dockerfile
 ├── init_scripts/
-│   ├── 01_bronze.sql
-│   ├── 02_silver.sql
-│   └── 03_gold.sql
 ├── scripts/
-│   ├── kaggle_download.py
-│   ├── split_data.py
-│   └── run_init.py
+├── src/steam_reviews/
+│   ├── config.py
+│   ├── dagster_pipeline/
+│   ├── kafka/
+│   │   └── producer.py
+│   └── spark_jobs/
+│       ├── run_bronze_job.py
+│       └── run_bronze_from_kafka.py
+├── data/
+│   └── inbox/
 ├── docker-compose.yml
 ├── requirements.txt
 └── README.md
+```
 
-## 11. Pipeline Summary
+## Known Limitations
 
-The pipeline downloads the dataset automatically, splits the raw file into historical and incremental parts, loads both into a staging table, inserts deduplicated records into the bronze layer, transforms them into a typed silver table, and finally builds gold-level metrics for analysis.
-
-## 12. Reproducibility and Idempotency
-
-The project is reproducible because data download, file splitting, and SQL transformations are fully scripted and version-controlled.
-It also follows an idempotent approach. Instead of dropping target tables before each run, the pipeline uses a staging table and deduplicates raw records with recommendationid. This prevents duplicate ingestion during repeated executions.
-
-## 13. Business Value
-The pipeline makes it possible to compare Early Access and post-release reviews not only in terms of sentiment, but also in terms of player engagement.
-Using playtime and author activity fields, the project estimates whether players leave quickly, remain active after writing a review, or show stronger long-term engagement.
+- Files are not moved out of `data/inbox/` after processing, so the same CSV may be picked up again by a later scheduled Airflow run.
+- Kafka is a single-node local broker.
+- Spark runs locally inside the Airflow container.
+- The dbt Silver model is append-only and optimized for new records, not updates to existing records.
+- Gold models may require schema alignment with the current Silver column names before they should be treated as fully stable.
+- The setup is designed for a university project and local demonstration, not production use.
