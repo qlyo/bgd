@@ -28,6 +28,10 @@ class Settings:
         "SPARK_JDBC_PACKAGE",
         "org.postgresql:postgresql:42.7.10",
     )
+    spark_kafka_package: str = os.getenv(
+        "SPARK_KAFKA_PACKAGE",
+        "org.apache.spark:spark-sql-kafka-0-10_2.13:4.1.1",
+    )
 
     @property
     def jdbc_url(self) -> str:
