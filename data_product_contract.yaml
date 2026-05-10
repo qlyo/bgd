@@ -1,0 +1,200 @@
+product_name: Steam Reviews Analytics Dataset
+product_owner: Wojciech Witkowski
+product_version: "1.0"
+
+purpose: >
+  This data product provides cleaned and analytics-ready Steam review data.
+  It supports analysis of review sentiment, early access reviews, user engagement,
+  and review quality patterns based on the Steam Reviews dataset.
+
+data_sources:
+  - name: Kaggle Steam Reviews Dataset
+    type: CSV files
+    description: >
+      Public Steam reviews dataset used as the source for review text,
+      recommendation flags, game metadata, author statistics and engagement metrics.
+  - name: Local CSV ingestion folder
+    type: CSV
+    path: data/inbox/
+    description: >
+      New CSV files can be placed in the inbox folder and ingested through the
+      Airflow + Kafka + Spark pipeline.
+
+pipeline:
+  orchestration: Airflow
+  ingestion:
+    - CSV files are placed in data/inbox/
+    - Airflow triggers the pipeline
+    - Python producer publishes CSV rows as JSON messages to Kafka
+    - Kafka topic steam_reviews_raw stores incoming review events
+    - Spark reads from Kafka and upserts records into the Bronze table
+    - dbt builds the Silver and Gold analytical layers
+  main_tables:
+    bronze: public.raw_steam_reviews
+    silver: public.silver_steam_reviews
+    gold:
+      - public.gold_early_access_sentiment
+      - public.gold_early_access_engagement
+
+refresh_frequency:
+  type: scheduled_or_manual
+  description: >
+    The pipeline can be triggered manually through Airflow. If scheduling is enabled,
+    Airflow checks for new CSV files in data/inbox/ periodically.
+  recommended_cadence: Every pipeline run or every 5 minutes in demo mode
+
+access_method:
+  database: PostgreSQL
+  host_local: localhost
+  port: 5432
+  database_name: steam_review_db
+  example_connection: postgresql://admin:admin123@localhost:5432/steam_review_db
+  main_consumption_table: public.silver_steam_reviews
+
+schema:
+  table: public.silver_steam_reviews
+  columns:
+    - name: recommendationid
+      type: text
+      description: Unique Steam review identifier and business key.
+    - name: app_id
+      type: integer
+      description: Steam application ID.
+    - name: app_name
+      type: text
+      description: Name of the reviewed game.
+    - name: author_steamid
+      type: text
+      description: Steam identifier of the review author.
+    - name: author_num_games_owned
+      type: integer
+      description: Number of games owned by the author.
+    - name: author_num_reviews
+      type: integer
+      description: Number of reviews written by the author.
+    - name: playtime_forever_hours
+      type: numeric
+      description: Total author playtime converted to hours.
+    - name: playtime_last_two_weeks_hours
+      type: numeric
+      description: Author playtime in the last two weeks, converted to hours.
+    - name: playtime_at_review_hours
+      type: numeric
+      description: Playtime at the moment of writing the review, converted to hours.
+    - name: review_language
+      type: text
+      description: Review language.
+    - name: review_text
+      type: text
+      description: Cleaned review text.
+    - name: review_length
+      type: integer
+      description: Review length measure used for analytical filtering.
+    - name: created_at
+      type: timestamp
+      description: Review creation timestamp.
+    - name: updated_at
+      type: timestamp
+      description: Review update timestamp.
+    - name: is_recommended
+      type: boolean
+      description: Whether the user recommended the game.
+    - name: helpful_votes
+      type: integer
+      description: Number of helpful votes.
+    - name: funny_votes
+      type: integer
+      description: Number of funny votes.
+    - name: weighted_vote_score
+      type: numeric
+      description: Steam weighted vote score.
+    - name: comment_count
+      type: integer
+      description: Number of comments under the review.
+    - name: steam_purchase
+      type: boolean
+      description: Whether the game was purchased on Steam.
+    - name: received_for_free
+      type: boolean
+      description: Whether the game was received for free.
+    - name: early_access
+      type: boolean
+      description: Whether the review was written during early access.
+    - name: hidden_in_steam_china
+      type: boolean
+      description: Whether the review is hidden in Steam China.
+    - name: steam_china_location
+      type: text
+      description: Steam China location metadata if available.
+    - name: is_meaningful_review
+      type: boolean
+      description: Flag indicating whether the review has meaningful content.
+    - name: is_active_recently
+      type: boolean
+      description: Flag indicating recent author activity.
+    - name: engagement_bucket
+      type: text
+      description: Categorized engagement level based on votes and comments.
+    - name: author_profile_bucket
+      type: text
+      description: Categorized author profile based on review/game ownership metadata.
+    - name: load_type
+      type: text
+      description: Type of data load, for example historical or incremental.
+    - name: source_file
+      type: text
+      description: Source file from which the record was ingested.
+    - name: ingested_at
+      type: timestamp
+      description: Timestamp when the record was ingested into the data product.
+
+quality_metrics:
+  - name: Bronze row count
+    definition: Number of records in public.raw_steam_reviews.
+    current_value: "To be calculated with SQL query"
+    expected_threshold: "Should not decrease after a successful append/upsert run"
+    update_cadence: Every pipeline run
+
+  - name: Recommendation ID uniqueness
+    definition: Percentage of unique recommendationid values in the dataset.
+    current_value: "To be calculated with SQL query"
+    expected_threshold: "100%"
+    update_cadence: Every pipeline run
+
+  - name: Review text completeness
+    definition: Percentage of Silver records where review_text is not null and not empty.
+    current_value: "To be calculated with SQL query"
+    expected_threshold: "> 95%"
+    update_cadence: Every pipeline run
+
+  - name: Recommendation validity
+    definition: Percentage of Silver records where is_recommended is either true or false.
+    current_value: "To be calculated with SQL query"
+    expected_threshold: "> 99%"
+    update_cadence: Every pipeline run
+
+  - name: Data freshness
+    definition: Time since the latest ingested_at timestamp in the Bronze table.
+    current_value: "To be calculated with SQL query"
+    expected_threshold: "< 24 hours after expected ingestion"
+    update_cadence: Every pipeline run
+
+known_limitations:
+  - Kafka is configured as a single-node local broker for educational/demo purposes.
+  - Airflow runs Spark locally inside the Airflow container; there is no external Spark cluster.
+  - Files in data/inbox/ may be picked up again unless they are moved or archived after processing.
+  - The Silver model is append-oriented and optimized for new recommendationid records.
+  - Existing records are not updated in Silver by the append-only incremental dbt strategy.
+  - Gold models may require schema alignment depending on the final Silver schema.
+  - Very large full-refresh operations are not recommended on local machines.
+
+example_usage:
+  sql: |
+    SELECT
+        app_name,
+        COUNT(*) AS review_count,
+        AVG(CASE WHEN is_recommended THEN 1 ELSE 0 END) AS recommendation_rate
+    FROM public.silver_steam_reviews
+    GROUP BY app_name
+    ORDER BY review_count DESC
+    LIMIT 10;
