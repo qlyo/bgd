@@ -61,7 +61,10 @@ services:
       retries: 10
 
   airflow_webserver:
-    image: apache/airflow:2.9.3
+    build:
+      context: .
+      dockerfile: docker/airflow/Dockerfile
+    image: bgd-airflow:local
     container_name: bgd_airflow_webserver
     restart: unless-stopped
     depends_on:
@@ -76,6 +79,13 @@ services:
       _AIRFLOW_WWW_USER_CREATE: "true"
       _AIRFLOW_WWW_USER_USERNAME: airflow
       _AIRFLOW_WWW_USER_PASSWORD: airflow
+      DB_HOST: postgres_db
+      DB_PORT: ${DB_PORT}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPIC: steam_reviews_raw
     ports:
       - "8080:8080"
     volumes:
@@ -86,7 +96,10 @@ services:
     command: webserver
 
   airflow_scheduler:
-    image: apache/airflow:2.9.3
+    build:
+      context: .
+      dockerfile: docker/airflow/Dockerfile
+    image: bgd-airflow:local
     container_name: bgd_airflow_scheduler
     restart: unless-stopped
     depends_on:
@@ -99,6 +112,13 @@ services:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow_postgres:5432/airflow
       AIRFLOW__WEBSERVER__SECRET_KEY: local_airflow_secret_key
+      DB_HOST: postgres_db
+      DB_PORT: ${DB_PORT}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KAFKA_TOPIC: steam_reviews_raw
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./src:/opt/airflow/src
