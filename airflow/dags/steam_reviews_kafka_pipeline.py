@@ -37,7 +37,7 @@ with DAG(
     dag_id="steam_reviews_kafka_pipeline",
     description="Publish Steam reviews CSV files to Kafka, load Bronze with Spark, then run dbt.",
     start_date=datetime(2026, 1, 1),
-    schedule=None,
+    schedule="*/5 * * * *",
     catchup=False,
     tags=["steam-reviews", "kafka", "spark", "dbt"],
 ) as dag:

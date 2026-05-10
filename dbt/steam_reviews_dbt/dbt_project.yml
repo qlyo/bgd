@@ -10,7 +10,6 @@ clean-targets: ["target", "dbt_packages"]
 
 models:
   steam_reviews_dbt:
-    +schema: public
     silver:
       +materialized: incremental
       +on_schema_change: sync_all_columns
